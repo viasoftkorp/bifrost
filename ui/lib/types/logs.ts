@@ -763,6 +763,15 @@ export interface PassthroughLogParams {
 	multipart_summary?: boolean; // request body is a summary of the form fields and file sizes, not the raw upload
 }
 
+export type SafeguardVerdict = "flagged" | "not_flagged" | "unavailable";
+
+export interface LogSafeguards {
+	requested?: boolean; // Tool calls in this response were sent for review
+	stage?: number; // 1 classifier, 2 reviewer; set on classifier rows only
+	outcome?: SafeguardVerdict;
+	tool_uses?: Record<string, SafeguardVerdict>; // Tool use ID -> verdict
+}
+
 export interface LogEntry {
 	id: string;
 	object: string; // text.completion, chat.completion, embedding, audio.speech, audio.transcription
@@ -878,6 +887,7 @@ export interface LogEntry {
 	passthrough_request_body?: string; // Raw passthrough request body (UTF-8)
 	passthrough_response_body?: string; // Raw passthrough response body (UTF-8)
 	metadata?: Record<string, string>; // JSON metadata (e.g., isAsyncRequest)
+	safeguards?: LogSafeguards; // Gateway safeguard review: verdicts on a reviewed row, the stage on a classifier row
 	redaction_mapping?: RedactionMapping; // Phase-scoped placeholder-to-original mappings, present only when caller has Logs:Reveal
 	user_agent?: string; // Raw HTTP User-Agent of the calling client
 	client_ip?: string; // Caller IP: leftmost X-Forwarded-For, else X-Real-IP, else the TCP peer

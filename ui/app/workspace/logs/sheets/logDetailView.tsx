@@ -88,6 +88,7 @@ import CollapsibleBox from "../views/collapsibleBox";
 import ImageView from "../views/imageView";
 import LogChatMessageView, { LogChatFileBlockView } from "../views/logChatMessageView";
 import LogEntryDetailsView from "../views/logEntryDetailsView";
+import { SafeguardsDetail } from "../views/safeguardsDetail";
 import LogLevelTabs from "../views/logLevelTabs";
 import OCRView from "../views/ocrView";
 import PassthroughBodyBox from "../views/passthroughBodyBox";
@@ -1483,6 +1484,13 @@ export function LogDetailView({
 										</div>
 									}
 								/>
+								{log.safeguards?.outcome && (
+									<LogEntryDetailsView
+										className="w-full"
+										label={t("logs.detail.safeguards")}
+										value={<SafeguardsDetail safeguards={log.safeguards} />}
+									/>
+								)}
 								{log.service_tier && (
 									<LogEntryDetailsView
 										className="w-full"
