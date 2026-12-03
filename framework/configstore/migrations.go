@@ -617,6 +617,7 @@ var configstoreMigrationSteps = []migrationStep{
 	{IDs: []string{"add_notification_subject_index"}, run: migrationAddNotificationSubjectIndex},
 	{IDs: []string{"add_warp_virtual_key_id_column"}, run: migrationAddWarpVirtualKeyIDColumn},
 	{IDs: []string{"add_client_config_mcp_oauth_client_identity_columns"}, run: migrationAddClientConfigMCPOAuthClientIdentityColumns},
+	{IDs: []string{safeguardsClassifierMigrationID}, run: migrateSafeguardsClassifierColumns},
 }
 
 // warpLogEmbeddingColumns are the semantic-search configuration columns added
@@ -18000,4 +18001,32 @@ func migrationAddWarpVirtualKeyIDColumn(ctx context.Context, db *gorm.DB, logger
 			return dropColumnIfExists(tx.WithContext(ctx), logger, &tables.TableWarpConfig{}, "virtual_key_id")
 		},
 	})
+}
+
+const safeguardsClassifierMigrationID = "add_safeguards_classifier_columns"
+
+func migrateSafeguardsClassifierColumns(ctx context.Context, db *gorm.DB, logger schemas.Logger) error {
+	return RunSingleMigration(ctx, nil, db, logger, safeguardsClassifierColumnsMigration(logger))
+}
+
+func safeguardsClassifierColumnsMigration(logger schemas.Logger) *migrator.Migration {
+	return &migrator.Migration{
+		ID: safeguardsClassifierMigrationID,
+		Migrate: func(tx *gorm.DB) error {
+			// Bound the ACCESS EXCLUSIVE wait so a long transaction cannot stall config reads at boot.
+			if err := setMigrationLockTimeout(tx); err != nil {
+				return err
+			}
+			if err := addColumnIfNotExists(tx, logger, &tables.TableClientConfig{}, "safeguards_classifier"); err != nil {
+				return err
+			}
+			return addColumnIfNotExists(tx, logger, &tables.TableProvider{}, "safeguards_classifier")
+		},
+		Rollback: func(tx *gorm.DB) error {
+			if err := dropColumnIfExists(tx, logger, &tables.TableProvider{}, "safeguards_classifier"); err != nil {
+				return err
+			}
+			return dropColumnIfExists(tx, logger, &tables.TableClientConfig{}, "safeguards_classifier")
+		},
+	}
 }
