@@ -367,6 +367,16 @@ type OverheadBucket struct {
 	DurationUs float64 `json:"duration_us"`
 }
 
+// LogSafeguards records gateway safeguard review for a log row.
+type LogSafeguards struct {
+	Requested bool              `json:"requested,omitempty"` // Tool calls in this response were sent for review
+	Stage     int               `json:"stage,omitempty"`     // 1 classifier, 2 reviewer; set on classifier rows only
+	Outcome   string            `json:"outcome,omitempty"`   // flagged, not_flagged or unavailable
+	ToolUses  map[string]string `json:"tool_uses,omitempty"` // Tool use ID -> outcome
+
+	Await func(func(map[string]string)) `json:"-"` // Transient: the writer holds the row until gateway verdicts land
+}
+
 // Log represents a complete log entry for a request/response cycle
 // This is the GORM model with appropriate tags
 type Log struct {
@@ -485,6 +495,7 @@ type Log struct {
 	RoutingEngineLogs       string               `gorm:"type:text" json:"routing_engine_logs,omitempty"`                                             // Formatted routing engine decision logs
 	PluginLogs              string               `gorm:"type:text" json:"plugin_logs,omitempty"`                                                     // JSON serialized plugin log entries grouped by plugin name
 	Metadata                *string              `gorm:"type:text" json:"-"`                                                                         // JSON serialized map[string]interface{}
+	Safeguards              *string              `gorm:"type:text" json:"-"`                                                                         // JSON serialized LogSafeguards
 	IsLargePayloadRequest   bool                 `gorm:"default:false" json:"is_large_payload_request"`
 	IsLargePayloadResponse  bool                 `gorm:"default:false" json:"is_large_payload_response"`
 	HasObject               bool                 `gorm:"default:false" json:"-"`              // True when payload is stored in object storage
@@ -593,6 +604,7 @@ type Log struct {
 	RoutingMetadataParsed       *schemas.BifrostRoutingMetadata         `gorm:"-" json:"routing_metadata,omitempty"`
 	ListModelsOutputParsed      []schemas.Model                         `gorm:"-" json:"list_models_output,omitempty"`
 	MetadataParsed              map[string]interface{}                  `gorm:"-" json:"metadata,omitempty"`
+	SafeguardsParsed            *LogSafeguards                          `gorm:"-" json:"safeguards,omitempty"`
 	VideoGenerationInputParsed  *schemas.VideoGenerationInput           `gorm:"-" json:"video_generation_input,omitempty"`
 	VideoEditInputParsed        *schemas.VideoEditInput                 `gorm:"-" json:"video_edit_input,omitempty"`
 	VideoGenerationOutputParsed *schemas.BifrostVideoGenerationResponse `gorm:"-" json:"video_generation_output,omitempty"`
@@ -1073,6 +1085,13 @@ func (l *Log) SerializeFields() error {
 		}
 	}
 
+	if l.SafeguardsParsed != nil {
+		if data, err := sonic.Marshal(l.SafeguardsParsed); err == nil {
+			safeguards := string(data)
+			l.Safeguards = &safeguards
+		}
+	}
+
 	if len(l.BudgetIDsParsed) > 0 {
 		if data, err := sonic.Marshal(l.BudgetIDsParsed); err != nil {
 			return err
@@ -1430,6 +1449,12 @@ func (l *Log) DeserializeFields() error {
 	if l.Metadata != nil && *l.Metadata != "" {
 		if err := sonic.Unmarshal([]byte(*l.Metadata), &l.MetadataParsed); err != nil {
 			l.MetadataParsed = nil
+		}
+	}
+
+	if l.Safeguards != nil && *l.Safeguards != "" {
+		if err := sonic.Unmarshal([]byte(*l.Safeguards), &l.SafeguardsParsed); err != nil {
+			l.SafeguardsParsed = nil
 		}
 	}
 
